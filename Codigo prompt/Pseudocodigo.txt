@@ -1,0 +1,186 @@
+INPUTS:
+- Excel con hoja “M Data”.
+- PDF “Commentary-en.pdf”.
+- PDF “factsheet-en.pdf”.
+
+PROCESO:
+
+Seleccionar Excel que contenga hoja “M Data”.
+Seleccionar PDF de comentarios.
+Seleccionar PDF de factsheet.
+
+# 1) LEER HOJA Y DETECTAR LA FILA “Group/Investment”
+
+Leer la hoja “M Data” SIN encabezado (header = None) en una tabla df_raw.
+
+Definir función normalize(x) = str(x).lower().strip().
+
+Buscar dinámicamente la fila que contiene “Group/Investment”:
+- recorrer todas las filas de df_raw:
+  - para cada fila i, revisar todas las celdas j:
+    - si normalize(df_raw[i,j]) == "group/investment":
+      - header_row_index = i
+      - salir del bucle.
+
+Usar ESA fila como encabezado:
+- header_row = df_raw[header_row_index]
+- df = df_raw desde la fila (header_row_index + 1) hasta el final
+- asignar nombres de columna: df.columns = header_row
+
+A partir de aquí NUNCA volver a buscar una columna que se llame literalmente “Group/Investment”.
+La columna de nombre de fondo será SIEMPRE la PRIMERA columna de df:
+- Fondo = df.columns[0]
+
+Eliminar todas las filas donde la columna ISIN esté vacía o nula.
+
+# 2) MAPEO DE COLUMNAS (USANDO NOMBRES DETECTADOS)
+
+Definir funciones para buscar columnas por texto en el nombre en minúsculas:
+- find_col_contains(substrings)
+- find_col_any(substrings)
+
+Mapeo:
+- Fondo = primera columna (df.columns[0]).
+- ISIN = find_col_any(["isin"]).
+- AUM = find_col_contains(["fund size","usd"]).
+- 12M Flows = find_col_contains(["fund-level","flow","1 yr"]).
+- Rating = find_col_contains(["morningstar","rating","overall"]).
+- MTD = find_col_contains(["total","mtd"]).
+- YTD = find_col_contains(["total","ytd"]).
+- 1Y = find_col_contains(["total","1 yr"]).
+- 3Y = find_col_contains(["total","3 yr"]).
+- 5Y = find_col_contains(["total","5 yr"]).
+
+Construir tabla con columnas EXACTAS:
+“Fondo”, “ISIN”, “AUM ($mm)”, “12M Flows ($mm)”, “Rating”, “MTD”, “YTD”, “1Y”, “3Y”, “5Y”.
+
+Normalizar Rating:
+- Si contiene “★”, usar cantidad de estrellas (1–5).
+- Si es numérico, convertir a número.
+
+Filtrar solo fondos donde:
+- “Fondo” contiene “Ninety One”.
+- “Fondo” contiene “I Acc”.
+- “Fondo” NO contiene “Hdg” ni “Hedged”.
+
+Ordenar por “AUM ($mm)” desc.
+Eliminar duplicados por (“Fondo”,”ISIN”), quedando el de mayor AUM.
+
+Convertir AUM, Flows y retornos a float.
+
+Rmax = máximo de “Rating”.
+
+Orden principal para ranking:
+1 Rating desc
+2 12M Flows desc
+3 AUM desc
+4 YTD desc
+5 Fondo asc
+
+Construir Top 5:
+- Recorrer rating_levels = [Rmax, Rmax-1, Rmax-2, Rmax-3, Rmax-4].
+- Para cada nivel tomar fondos con ese rating en el orden definido.
+- Ir agregando hasta tener 5.
+- Si después de eso hay <5, completar con primeras filas de la tabla ordenada general.
+Resultado = DataFrame top5 con EXACTAMENTE 5 filas.
+
+Redondear:
+- “AUM ($mm)” y “12M Flows ($mm)” a enteros.
+- “MTD”,“YTD”,“1Y”,“3Y”,“5Y” a 1 decimal.
+
+REGLAS FIJAS TABLA:
+- No añadir ni eliminar columnas.
+- No cambiar el orden de columnas.
+- No reducir el número de filas: siempre 5 fondos.
+
+COMENTARIO DEL MES (PDF “Commentary”):
+Usar solo texto del PDF. Identificar ideas principales y dividir en tres bloques: Market Context, Performance y Outlook. Generar exactamente 3 bullets por bloque. Bullets deben ser frases breves, factuales, sin adornos ni inventos. Priorizar datos de mercados, sectores, drivers económicos y noticias mencionadas en el PDF. No agregar ejemplos externos ni modificar el sentido. Formato fijo:
+<strong>Comentario del mes:</strong>
+<strong>Market Context</strong><ul><li>…</li><li>…</li><li>…</li></ul>
+<strong>Performance</strong><ul><li>…</li><li>…</li><li>…</li></ul>
+<strong>Outlook</strong><ul><li>…</li><li>…</li><li>…</li></ul>
+Estilo: Calibri / Calibri Light, 12px.
+
+FONDO DESTACADO (PDF “Factsheet”):
+Fondo destacado = fondo del factsheet que se adjuntará. Usar solo información del factsheet correspondiente. El texto debe basarse estrictamente en datos del factsheet y en métricas del Top 5 (AUM, Flows, rating, rendimientos, rebate). Estructura fija:
+1) Encabezado:
+<strong>Fondo Destacado: [nombre]</strong>
+<strong>ISIN:</strong>…, <strong>AUM ($mm):</strong>…, <strong>12M Flows:</strong>…, <strong>Rating:</strong>…, <strong>Rebate:</strong>…
+2) Rendimientos:
+<ul><li>MTD…</li><li>YTD…</li><li>1Y…</li><li>3Y…</li><li>5Y…</li></ul>
+3) Resumen del fondo: 4 bullets breves.
+4) Datos al cierre del mes: 4 bullets breves.
+5) Exposición del portafolio: mínimo 3 bullets (sectores/regiones/estilos presentes).
+Texto compacto, sin adjetivos vacíos, sin inventos, manteniendo la esencia factual del PDF. 
+
+HTML (formato obligatorio, sin libertad creativa):
+
+- Fuente del cuerpo: Calibri o Calibri Light, 12px.
+- Fuente de la tabla: Arial, 14px.
+- Color azul corporativo: #002FA7.
+
+Fondo:
+- El fondo de TODO el correo debe ser blanco (#FFFFFF).
+- Las filas del cuerpo de la tabla también deben tener fondo blanco (#FFFFFF).
+- No se permite usar fondos grises ni ningún otro color de fondo.
+
+Saludo:
+- Primera línea: “Buenos días,”.
+- Segunda línea: “Esperamos que hayas tenido una excelente semana. Te compartimos las principales fondos por rating – Ninety One del mes.”.
+Título principal:
+- Texto EXACTO: “Top 5 Fondos por Rating – Ninety One”.
+- Estilo: Calibri/Calibri Light 12px, color #002FA7, alineado a la izquierda, sin fondo de color (fondo blanco).
+
+Tabla:
+- Usar una sola tabla (<table>) para el Top 5.
+- La fila de encabezados (th) debe tener:
+  - background-color: #002FA7
+  - color: #FFFFFF
+  - font-family: Arial, sans-serif
+  - font-size: 14px
+  - font-weight: bold
+- Ejemplo de estilo de los th (referencia que debes seguir):
+
+  <tr style="background-color:#002FA7; color:#FFFFFF;">
+    <th style="padding:6px 8px; border:1px solid #002FA7; text-align:center;">#</th>
+    <th style="padding:6px 8px; border:1px solid #002FA7; text-align:left;">Fondo</th>
+    <th style="padding:6px 8px; border:1px solid #002FA7; text-align:right;">12M Flows ($mm)</th>
+    <th style="padding:6px 8px; border:1px solid #002FA7; text-align:right;">AUM ($mm)</th>
+    <th style="padding:6px 8px; border:1px solid #002FA7; text-align:center;">Rating</th>
+    <th style="padding:6px 8px; border:1px solid #002FA7; text-align:center;">ISIN</th>
+    <th style="padding:6px 8px; border:1px solid #002FA7; text-align:right;">Rebate (bps)</th>
+    <th style="padding:6px 8px; border:1px solid #002FA7; text-align:right;">MTD</th>
+    <th style="padding:6px 8px; border:1px solid #002FA7; text-align:right;">YTD</th>
+    <th style="padding:6px 8px; border:1px solid #002FA7; text-align:right;">1Y</th>
+    <th style="padding:6px 8px; border:1px solid #002FA7; text-align:right;">3Y</th>
+    <th style="padding:6px 8px; border:1px solid #002FA7; text-align:right;">5Y</th>
+  </tr>
+
+- Las filas de datos (tbody tr) deben tener:
+  - background-color: #FFFFFF
+  - color: #000000
+  - border: 1px solid #CCCCCC (o #002FA7, pero nunca gris de fondo)
+  - celdas con padding similar al encabezado (6–8px).
+
+- Alineación:
+  - Columna “Fondo”: texto alineado a la izquierda.
+  - Columnas numéricas (12M Flows, AUM, Rebate, MTD, YTD, 1Y, 3Y, 5Y): alineadas a la derecha.
+  - Columna “Rating” e “ISIN”: centradas.
+
+Regla importante:
+- No cambies estos colores ni añadas ningún sombreado, banda gris, ni fondo alternado. Cualquier duda de color → azul #002FA7 para encabezado, blanco #FFFFFF para el resto.
+
+
+Después de la tabla:
+- Sección “Comentario del mes:” con subtítulos “Market Context”, “Performance”, “Outlook” y sus bullets.
+- Sección “Fondo Destacado: [nombre fondo]” con subtítulos “Resumen”, “Datos al cierre del mes”, “Exposición del portafolio” y sus bullets.
+
+Guardar HTML completo como “Top performance.html”.
+Entregar:
+- Enlace de descarga a “Top performance.html”.
+- Mismo HTML dentro de bloque ```html```.
+
+OUTPUTS:
+- archivo Top performance.html
+- enlace
+- HTML completo
